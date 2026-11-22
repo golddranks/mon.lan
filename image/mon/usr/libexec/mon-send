@@ -1,7 +1,7 @@
 #!/bin/sh
 # mon-send <event> <body-file>
 #
-# The recipient comes from secrets.sed (@ADMIN_EMAIL@); the SMTP server and its
+# The recipient comes from params/secrets.json (@ADMIN_EMAIL@); the SMTP server and its
 # credentials are msmtp's own /etc/msmtprc. When sending fails the message is
 # appended to /root/mon-notify.log rather than dropped.
 #

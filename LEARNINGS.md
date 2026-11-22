@@ -31,7 +31,7 @@ prefer a line of fact over a paragraph of reasoning.
 - **The ULA is a hand-picked mnemonic, not RFC 4193.** `fd42:6d6f:6e00` is
   `fd42` + "mon" + `00`; nothing generated or verified it. Acceptable on one
   private network; re-check before peering with another site.
-- **One definition, or it rots.** The ULA is one line in `build/vars.sed`; the
+- **One definition, or it rots.** The ULA is one line in `params/vars.sed`; the
   overlay carries `@ULA@` and `build.sh` substitutes it the same way it
   substitutes secrets, refusing to ship a leftover `@TOKEN@`. Scripts derive
   the same value from uci instead. Consequence: files under `image/` are
@@ -206,6 +206,11 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   the guest cannot `readlink` anything in it (`Operation not permitted`), so
   `cp -a` of the overlay dies on the first symlink. Enable a service with
   uci-defaults instead of shipping `etc/rc.d`.
+- **sops's default age keyring on macOS is not the XDG path.**
+  `getUserConfigDir()` takes `XDG_CONFIG_HOME` when set,
+  otherwise `os.UserConfigDir()`, which on darwin is `~/Library/Application Support`.
+  A key at `~/.config/sops/age/keys.txt` alone is not found,
+  and decryption fails with "incorrect identity" even though the file is there.
 - **The ImageBuilder checksum pins the target payload, not the package set.**
   The architecture feeds (`base`, `luci`, `packages`) are fetched at build time
   and updated in place: `luci` moved from `26.304.26398` to `26.312.33065` and

@@ -12,18 +12,20 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" >/dev/null 2>&1 && pwd -P)"
 REPO_DIR="$(dirname "${SCRIPT_DIR}")"
 
 DEVICE="${1-}"
-# Target, profile and ImageBuilder checksum per device. The checksum belongs to
-# the release above, so bump them together.
+# Target, profile, ImageBuilder checksum and certificates per device. The
+# checksum belongs to the release above, so bump them together.
 case "${DEVICE}" in
 mon)
 	TARGET_PATH="mediatek/filogic"
 	PROFILE="glinet_gl-mt6000"
 	IB_SHA256="8ce0da1e2fb3d0454ebeb1e3df5705f2145e09ffe6f00d5077c18369719daf83"
+	CERTS="mon.drasa.eu ban.drasa.eu"
 	;;
 ban)
 	TARGET_PATH="ath79/generic"
 	PROFILE="tplink_archer-c7-v2"
 	IB_SHA256="6f40746139c833336e67b03d5bdb0501d3a80fb789bf7e5b7a9b9984b83a5e23"
+	CERTS=""
 	;;
 *)
 	echo "usage: $0 <device>" >&2
@@ -44,14 +46,43 @@ IB_URL="https://downloads.openwrt.org/releases/${OPENWRT_VERSION}/targets/${TARG
 BUILD_DIR="/var/tmp/monlan-build/${DEVICE}"
 OUT_DIR="${SCRIPT_DIR}/.work/${DEVICE}"
 
-SECRETS="${REPO_DIR}/secrets.sed"
-VARS="${SCRIPT_DIR}/vars.sed"
+VARS="${REPO_DIR}/params/vars.sed"
 
 # SSH authorized_keys live in a separate repo; fetch them at build time.
 PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/main/authorized_keys_strict"
 
 # --- build dependencies ----------------------------------------------------
-sudo apt-get install -y build-essential file gawk git wget unzip python3 zstd acme.sh
+sudo apt-get install -y build-essential file gawk git wget unzip python3 zstd acme.sh jq
+
+# Debian packages no sops, so the binary comes from its release, pinned by hash
+# the way the ImageBuilder tarball is.
+SOPS_VERSION="3.13.3"
+SOPS_SHA256="e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b"
+SOPS_BIN=/usr/local/bin/sops
+if [ ! -x "${SOPS_BIN}" ]; then
+	tmp=$(mktemp -d)
+	wget -q -O "${tmp}/sops" \
+		"https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.amd64"
+	echo "${SOPS_SHA256}  ${tmp}/sops" | sha256sum -c -
+	sudo install -m 755 "${tmp}/sops" "${SOPS_BIN}"
+	rm -rf "${tmp}"
+fi
+echo "${SOPS_SHA256}  ${SOPS_BIN}" | sha256sum -c -
+
+# --- secrets ---------------------------------------------------------------
+# The repo carries them only encrypted. Decrypt into a private directory on the
+# guest's own disk and drop it when the build ends.
+SECRETS_DIR=$(mktemp -d /var/tmp/monlan-secrets.XXXXXX)
+trap 'rm -rf "${SECRETS_DIR}"' EXIT
+export SECRETS_DIR
+SOPS_AGE_KEY_FILE="${REPO_DIR}/build/.age-key"
+if [ ! -f "${SOPS_AGE_KEY_FILE}" ]; then
+	echo "ERROR: ${SOPS_AGE_KEY_FILE} is missing; it holds the age key." >&2
+	exit 1
+fi
+export SOPS_AGE_KEY_FILE
+"${SCRIPT_DIR}/secrets-decrypt.sh" "${SECRETS_DIR}"
+SECRETS="${SECRETS_DIR}/secrets.sed"
 
 # --- clean tree ------------------------------------------------------------
 # The image records the commit it came from, so a build refuses a checkout that
@@ -70,14 +101,7 @@ COMMIT=$(git --no-optional-locks -C "${REPO_DIR}" rev-parse HEAD)
 # Let's Encrypt's five issuances per 168 hours for the same name. prepare-cert
 # issues through DNS-01 when the seed is inside 30 days of expiry and does
 # nothing otherwise; the router keeps renewing its own certificate afterwards.
-"${SCRIPT_DIR}/prepare-cert.sh" "${DEVICE}"
-
-# --- secrets ---------------------------------------------------------------
-if [ ! -f "${SECRETS}" ]; then
-	echo "ERROR: ${SECRETS} not found." >&2
-	echo "       cp secrets.sed.example secrets.sed and fill it in." >&2
-	exit 1
-fi
+"${SCRIPT_DIR}/prepare-cert.sh" ${CERTS}
 
 # --- fetch image builder ---------------------------------------------------
 mkdir -p "${BUILD_DIR}"
@@ -87,7 +111,7 @@ echo "${IB_SHA256}  ${IB_TAR}" | sha256sum -c -
 rm -rf "${IB_NAME}"
 tar --zstd -xf "${IB_TAR}"
 
-# --- render overlay (substitute vars.sed and secrets.sed in every file) -----
+# --- render overlay (substitute params/vars.sed and secrets.sed in every file) ---
 FILES_DIR="${BUILD_DIR}/files"
 rm -rf "${FILES_DIR}"
 cp -a "${REPO_DIR}/image/${DEVICE}" "${FILES_DIR}"
@@ -126,7 +150,7 @@ printf '%s\n' "${ROOT_HASH}" |
 	grep -Eq '^\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$' || {
 	echo "ERROR: root password hash is missing, unsubstituted, or malformed:" >&2
 	echo "       '${ROOT_HASH}'" >&2
-	echo "       Expected \$6\$<salt>\$<86-character digest>; see secrets.sed." >&2
+	echo "       Expected \$6\$<salt>\$<86-character digest>." >&2
 	exit 1
 }
 
@@ -137,7 +161,7 @@ UNSUBSTITUTED=$(grep -rlE '@[A-Z_][A-Z_0-9]*@' "${FILES_DIR}" 2>/dev/null) || tr
 if [ -n "${UNSUBSTITUTED}" ]; then
 	echo "ERROR: unsubstituted token(s) in the rendered overlay:" >&2
 	printf '%s\n' "${UNSUBSTITUTED}" >&2
-	echo "       Fill them in in secrets.sed or vars.sed." >&2
+	echo "       Fill them in in params/secrets.json or params/vars.sed." >&2
 	exit 1
 fi
 
@@ -149,8 +173,8 @@ mkdir -p "${FILES_DIR}/etc/dropbear"
 # Stable host keys, so a reflash does not invalidate clients' known_hosts.
 # Dropbear generates whatever key is missing on first boot; with these present
 # it uses them. They are per device and kept out of git (see .gitignore).
-if [ -d "${REPO_DIR}/secrets/${DEVICE}" ]; then
-	for key in "${REPO_DIR}/secrets/${DEVICE}"/dropbear_*_host_key; do
+if [ -d "${SECRETS_DIR}/files/${DEVICE}" ]; then
+	for key in "${SECRETS_DIR}/files/${DEVICE}"/dropbear_*_host_key; do
 		[ -f "${key}" ] || continue
 		cp "${key}" "${FILES_DIR}/etc/dropbear/"
 		chmod 600 "${FILES_DIR}/etc/dropbear/$(basename "${key}")"
@@ -159,12 +183,12 @@ if [ -d "${REPO_DIR}/secrets/${DEVICE}" ]; then
 	# LuCI's self-signed certificate. uhttpd generates a stock one ("OpenWrt")
 	# if these are missing, so baking them keeps the panel's identity sane and
 	# stable across reflashes.
-	if [ -f "${REPO_DIR}/secrets/${DEVICE}/uhttpd.crt" ]; then
-		cp "${REPO_DIR}/secrets/${DEVICE}/uhttpd.crt" "${FILES_DIR}/etc/uhttpd.crt"
+	if [ -f "${SECRETS_DIR}/files/${DEVICE}/uhttpd.crt" ]; then
+		cp "${SECRETS_DIR}/files/${DEVICE}/uhttpd.crt" "${FILES_DIR}/etc/uhttpd.crt"
 		chmod 644 "${FILES_DIR}/etc/uhttpd.crt"
 	fi
-	if [ -f "${REPO_DIR}/secrets/${DEVICE}/uhttpd.key" ]; then
-		cp "${REPO_DIR}/secrets/${DEVICE}/uhttpd.key" "${FILES_DIR}/etc/uhttpd.key"
+	if [ -f "${SECRETS_DIR}/files/${DEVICE}/uhttpd.key" ]; then
+		cp "${SECRETS_DIR}/files/${DEVICE}/uhttpd.key" "${FILES_DIR}/etc/uhttpd.key"
 		chmod 600 "${FILES_DIR}/etc/uhttpd.key"
 	fi
 fi
@@ -181,10 +205,10 @@ chmod 600 "${FILES_DIR}/etc/dropbear/authorized_keys"
 # --- ghost key --------------------------------------------------------------
 # mon's identity wherever it has to run something off the router: the NAT64
 # datapath check and the certificate push on ban, and probes from the NixOS
-# hosts, where it logs in as the unprivileged ghost user. The pair lives in
-# secrets/ghost/ (gitignored) and is split across the images: mon gets the
+# hosts, where it logs in as the unprivileged ghost user. The pair lives in the
+# files tree (params/files/) and is split across the images: mon gets the
 # private half, ban authorizes the public half.
-GHOST_KEY="${REPO_DIR}/secrets/ghost/id_ed25519"
+GHOST_KEY="${SECRETS_DIR}/files/ghost/id_ed25519"
 if [ -f "${GHOST_KEY}" ]; then
 	case "${DEVICE}" in
 	mon)
@@ -210,35 +234,32 @@ if [ -f "${GHOST_KEY}" ]; then
 fi
 
 # --- Let's Encrypt certificates ---------------------------------------------
-# `sysupgrade -n` wipes /etc, so the image carries what build/prepare-cert.sh
-# seeded in secrets/tls. For mon the certificate alone is not enough: acme-common
-# decides between renew and issue by whether /etc/acme/<name>_ecc exists, never
-# by the certificate the service loads, so an image with the certificate but no
-# store still issues on first boot. Both halves are baked.
-# A missing seed is a warning, not an error.
-CERT_DIR="${REPO_DIR}/secrets/tls"
+# `sysupgrade -n` wipes /etc, so the image carries the certificate
+# build/prepare-cert.sh left in build/.acme, a cache that saves a reissue across
+# flashes. For mon the certificate alone is not enough: acme-common decides
+# between renew and issue by whether /etc/acme/<name>_ecc exists, never by the
+# certificate the service loads, so an image with the certificate but no store
+# still issues on first boot. Both halves are baked.
+# A missing cache is a warning, not an error.
 ACME_HOME="${SCRIPT_DIR}/.acme"
 case "${DEVICE}" in
 mon)
 	NGINX_SSL="${FILES_DIR}/etc/ssl/nginx"
-	if [ -s "${CERT_DIR}/mon.drasa.eu.crt" ] && [ -s "${CERT_DIR}/mon.drasa.eu.key" ]; then
+	MON_CERT="${ACME_HOME}/mon.drasa.eu_ecc"
+	if [ -s "${MON_CERT}/fullchain.cer" ] && [ -s "${MON_CERT}/mon.drasa.eu.key" ]; then
 		mkdir -p "${NGINX_SSL}"
-		cp "${CERT_DIR}/mon.drasa.eu.crt" "${NGINX_SSL}/mon.drasa.eu.crt"
-		cp "${CERT_DIR}/mon.drasa.eu.key" "${NGINX_SSL}/mon.drasa.eu.key"
+		cp "${MON_CERT}/fullchain.cer" "${NGINX_SSL}/mon.drasa.eu.crt"
+		cp "${MON_CERT}/mon.drasa.eu.key" "${NGINX_SSL}/mon.drasa.eu.key"
 		chmod 600 "${NGINX_SSL}/mon.drasa.eu.key"
 	else
 		echo "WARNING: baking no certificate; mon serves the self-signed placeholder until it issues its own." >&2
 	fi
 
-	# acme.sh's own store, which is what decides renew vs issue. Only names whose
-	# certificate is also being baked are taken, so a name that failed to seed
-	# cannot make the image look as if it already had one.
-	for name in mon.drasa.eu ban.drasa.eu; do
-		[ -s "${CERT_DIR}/${name}.crt" ] || continue
-		[ -s "${ACME_HOME}/${name}_ecc/${name}.cer" ] || {
-			echo "WARNING: ${name}: no issued store in ${ACME_HOME}; the box issues on first boot." >&2
-			continue
-		}
+	# acme.sh's own store, which is what decides renew vs issue. Only names with
+	# an issued certificate are taken, so a failed issuance cannot make the image
+	# look as if it already had one.
+	for name in ${CERTS}; do
+		[ -s "${ACME_HOME}/${name}_ecc/${name}.cer" ] || continue
 		mkdir -p "${FILES_DIR}/etc/acme"
 		cp -a "${ACME_HOME}/${name}_ecc" "${FILES_DIR}/etc/acme/"
 		# acme.sh records the builder's paths in its config file as the cert
@@ -251,17 +272,18 @@ mon)
 	# Only the per-name directories and the account under ca/: account.conf
 	# holds the build host's PATH and saved environment, which acme-common
 	# supplies itself on the router.
-	if [ -d "${FILES_DIR}/etc/acme" ]; then
+	if [ -d "${FILES_DIR}/etc/acme" ] && [ -d "${ACME_HOME}/ca" ]; then
 		cp -a "${ACME_HOME}/ca" "${FILES_DIR}/etc/acme/"
 		find "${FILES_DIR}/etc/acme" -name account.key -exec chmod 600 {} +
 	fi
 	;;
 ban)
 	# When present this overrides the self-signed pair copied above from
-	# secrets/ban; when absent the self-signed pair is the intended fallback.
-	if [ -s "${CERT_DIR}/ban.drasa.eu.crt" ] && [ -s "${CERT_DIR}/ban.drasa.eu.key" ]; then
-		cp "${CERT_DIR}/ban.drasa.eu.crt" "${FILES_DIR}/etc/uhttpd.crt"
-		cp "${CERT_DIR}/ban.drasa.eu.key" "${FILES_DIR}/etc/uhttpd.key"
+	# params/files/ban; when absent the self-signed pair is the intended fallback.
+	BAN_CERT="${ACME_HOME}/ban.drasa.eu_ecc"
+	if [ -s "${BAN_CERT}/fullchain.cer" ] && [ -s "${BAN_CERT}/ban.drasa.eu.key" ]; then
+		cp "${BAN_CERT}/fullchain.cer" "${FILES_DIR}/etc/uhttpd.crt"
+		cp "${BAN_CERT}/ban.drasa.eu.key" "${FILES_DIR}/etc/uhttpd.key"
 		chmod 600 "${FILES_DIR}/etc/uhttpd.key"
 	fi
 	;;

@@ -9,7 +9,7 @@
 # physically handled and reflashed.
 #
 # The admin e-mail (Let's Encrypt account, and the recipient of the router's
-# own reports) and the Gandi token both come from secrets.sed. acme.sh writes
+# own reports) and the Gandi token both come from params/secrets.json. acme.sh writes
 # the certificates under /etc/acme/ and acme-common links them into
 # /etc/ssl/acme/; the hotplug script /etc/hotplug.d/acme/90-nginx-cert puts each
 # where its device expects it - nginx on mon, uhttpd on ban.

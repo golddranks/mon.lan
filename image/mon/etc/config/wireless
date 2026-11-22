@@ -8,7 +8,7 @@
 # as ban: the FT keys come from the SAE password via that domain, so the two
 # APs only have to agree on the domain. 802.11k/v are on too; their
 # neighbour reports and steering state are exchanged by usteer.
-# The key from secrets.sed is the SAE password; devices that cannot do SAE
+# The key from params/secrets.json is the SAE password; devices that cannot do SAE
 # belong on the jail SSID.
 
 config wifi-device 'radio0'

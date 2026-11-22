@@ -1,0 +1,19 @@
+# sops encrypts each secret on its own, so a diff shows which value changed.
+# params/secrets.json holds the tokens.
+# params/files/ is the file tree,
+# with *.enc encrypted and everything else plaintext.
+# Two recipients: the builder key, gitignored as build/.age-key and the only one
+# the build uses, and the personal key, which lives in sops's default keyring
+# and stays the one for editing.
+keys:
+  - &kon_kage age1ry2p0namkzu73t63x5cjjjtg0s8nma7lghc6p386npadplw6agtqpjgz7m
+  - &builder age185cnf0wst6ykrsq3z3rat5d49a2py5x8rhmp0jcvxznc4klkq5ts39e8vd
+creation_rules:
+  - path_regex: (^|/)params/secrets\.json$
+    age:
+      - *kon_kage
+      - *builder
+  - path_regex: (^|/)params/files/.*\.enc$
+    age:
+      - *kon_kage
+      - *builder
