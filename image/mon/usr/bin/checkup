@@ -453,12 +453,14 @@ fi
 
 # --- web and TLS ------------------------------------------------------------
 group web
-code=$(http_code -k "https://[$ULA]/")
-if [ "$code" = "200" ]; then
-	pass "luci https" "200 on [$ULA]"
-else
-	fail "luci https" "expected 200 on [$ULA], got '$code'"
-fi
+# nginx's luci.locations redirects / to /cgi-bin/luci/, which answers 403 and
+# x-luci-login-required until a session exists.
+state=$(curl -s -o /dev/null -w '%{http_code} %header{x-luci-login-required}' \
+	-kL --max-time 8 "https://[$ULA]/")
+case "$state" in
+"403 yes") pass "luci https" "login gate on [$ULA]" ;;
+*) fail "luci https" "expected the 403 login gate on [$ULA], got '$state'" ;;
+esac
 
 code=$(http_code "http://[$ULA]/")
 if [ "$code" = "301" ]; then
@@ -467,11 +469,10 @@ else
 	fail "http redirect" "expected 301 on [$ULA], got '$code'"
 fi
 
-code=$(http_code "https://$MON_NAME/")
-if [ "$code" = "200" ]; then
+if curl -s -o /dev/null --max-time 8 "https://$MON_NAME/" 2>/dev/null; then
 	pass "tls verified" "$MON_NAME validates against the CA bundle"
 else
-	fail "tls verified" "expected 200 with a valid cert, got '$code'"
+	fail "tls verified" "$MON_NAME did not answer with a trusted certificate"
 fi
 
 if openssl s_client -connect "[$ULA]:443" -servername "$MON_NAME" </dev/null 2>/dev/null |

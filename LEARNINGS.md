@@ -323,3 +323,7 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   one whole window has passed. The jail's check reads the silence off the lease
   itself - `leasetime - left` - and only judges a device once mon has been up
   for the 24 h it tolerates.
+- **A flash is the first test of its commit.** checkup runs at boot, so a check
+  that starts failing within minutes of a flash is evidence about what the
+  flash changed, not about the network. Assess that first; when the commit did
+  it, fix it and amend the commit instead of carrying a follow-up.
