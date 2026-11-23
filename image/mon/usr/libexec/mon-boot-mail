@@ -8,11 +8,16 @@ synced="${1:-unsynced}"
 
 body=/tmp/mon-boot.$$
 {
-	printf 'mon, %s\n\n' "$(date +%FT%T%z)"
 	release=$(sed -n "s/^DISTRIB_DESCRIPTION='\(.*\)'/\1/p" /etc/openwrt_release)
 	printf 'booted: %s\n' "${release:-unknown}"
-	printf 'uptime: %s\n' "$(uptime)"
 	[ "$synced" = synced ] || printf 'clock: not synchronised, the box still reads its build date\n'
+	printf '\n== checkup ==\n'
+	/usr/bin/checkup 2>&1
+	# A last line that differs in every mail, so Gmail does not read the checkup
+	# above as a quoted copy of the previous one and fold it away.
+	up=$(cut -d. -f1 /proc/uptime)
+	printf '\nmon, %s (uptime %sh%02dm)\n' "$(date +%FT%T%z)" \
+		"$((up / 3600))" "$((up % 3600 / 60))"
 } >"$body"
 
 /usr/libexec/mon-send "mon booted" "$body"

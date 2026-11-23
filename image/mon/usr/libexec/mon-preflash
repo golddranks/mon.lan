@@ -1,0 +1,18 @@
+#!/bin/sh
+# Mail a full checkup before a flash, so the mail thread carries the state the
+# image is about to replace and the boot mail carries the state it produced.
+set -u
+
+body=/tmp/mon-preflash.$$
+{
+	printf 'pre-flash report\n\n'
+	/usr/bin/checkup 2>&1
+	# A last line that differs in every mail, so Gmail does not read the report
+	# above as a quoted copy of the previous one and fold it away.
+	up=$(cut -d. -f1 /proc/uptime)
+	printf '\nmon, %s (uptime %sh%02dm)\n' "$(date +%FT%T%z)" \
+		"$((up / 3600))" "$((up % 3600 / 60))"
+} >"$body" 2>&1
+
+/usr/libexec/mon-send "pre-flash report" "$body"
+rm -f "$body"

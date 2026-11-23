@@ -307,3 +307,7 @@ fi
 echo
 echo "==> ${DEVICE} artifacts in ${OUT_DIR}:"
 find "${OUT_DIR}/targets" -maxdepth 1 -type f
+
+echo
+echo "Before flashing either mon or ban, mail the pre-flash state:"
+echo "  ssh root@mon.lan /usr/libexec/mon-preflash"

@@ -20,6 +20,12 @@
 #
 # Read-only. Exit status is 1 if any check fails.
 
+# procd starts hotplug handlers with HOME=/, so dropbear reads
+# /.ssh/known_hosts, finds no key, and asks on stdin - which is /dev/null - and
+# spins forever instead of failing. Everything here runs as root.
+HOME=/root
+export HOME
+
 WAN_DEV="eth1"
 LAN_DEV="br-lan"
 MON_NAME="mon.drasa.eu"
@@ -76,8 +82,10 @@ http_code() { curl -s -o /dev/null -w '%{http_code}' --max-time 8 "$@" 2>/dev/nu
 # One key=value line out of a batch of remote output.
 field() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1; }
 
+# Same cap as on_host: dbclient has no connect timeout of its own, and a prompt
+# it cannot answer must not stall the check that made it.
 on_ban() {
-	ssh -T -i "$GHOST_KEY" "ghost@$BAN_ULA" "$1" 2>/dev/null </dev/null
+	timeout 20 ssh -T -i "$GHOST_KEY" "ghost@$BAN_ULA" "$1" 2>/dev/null </dev/null
 }
 
 # Runs one command on a NixOS host as ghost. dbclient has no connect timeout, so

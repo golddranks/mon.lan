@@ -98,7 +98,8 @@ resolves different versions fails until the diff is reviewed and recorded.
 - `sysupgrade` with `*-squashfs-sysupgrade.bin` from `build/.work/<device>/targets/`;
   `-n` makes the baked config authoritative. Host keys come from
   `secrets/<device>/`, so `known_hosts` stays valid; the root password is only for
-  LuCI and the console.
+  LuCI and the console. Run `/usr/libexec/mon-preflash` first;
+  the boot mail carries the after state.
 - `-n` also discards `/etc/ssl` and `/etc/uhttpd.*`; a build seeds a certificate
   into the image, so the box serves the real one from first boot instead of the
   self-signed placeholder.
