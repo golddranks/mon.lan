@@ -140,6 +140,13 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
 
 - **`JSTAT_POOL4_MISMATCH` climbs continuously** with an empty pool4 and working
   IPv4 egress. On its own it is not evidence of a broken datapath.
+- **An empty pool4 is 61001-65535, not all ports.**
+  That is 4,535 transport addresses per protocol,
+  and a TCP BIB holds one for `tcp-est-timeout` (two hours).
+  One CLAT client can occupy most of the table.
+  The 2026-10-23 fix (explicit 40001-65535, `ip_local_port_range` 32768-40000)
+  was written but never committed,
+  so the failure recurred on 2026-11-22.
 
 ## Hardware
 
@@ -280,6 +287,11 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
 
 ## Method
 
+- **An `[info]` line is not monitoring.**
+  `mon-watch` mails only failures and changed `[value]` lines,
+  so counters recorded as info are invisible unless a full checkup is posted.
+  The pool4 headroom now appears in the failure text,
+  and the boot and pre-flash reports carry the full checkup output.
 - **busybox lacks `df -x` and `timeout`; coreutils' applets replace them.**
   checkup had filtered mountpoints by hand instead of asking df, and capped ssh
   with a background killer whose comment was about leaked descriptors.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Weekly report: the full checkup run plus the numbers that have no place in a
-# pass/fail check (Jool counters, routes).
+# pass/fail check (routes).
 set -u
 
 SEND=/usr/libexec/mon-send
@@ -18,9 +18,6 @@ TMP=/tmp/mon-weekly.$$
 	ip -6 addr show eth1 2>/dev/null | sed -n 's/^ *inet6 \(.*\)/ipv6 \1/p'
 	ip -6 route show default 2>/dev/null
 
-	printf '\n== jool ==\n'
-	jool -i nat64 stats display 2>/dev/null |
-		grep -E 'JSTAT_(BIB_ENTRIES|SESSIONS|POOL4_MISMATCH):'
 } > "$TMP" 2>&1
 
 # The weekly report starts the mail thread and names the week: every message mon

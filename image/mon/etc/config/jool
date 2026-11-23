@@ -4,7 +4,9 @@
 # That JSON sets only pool6 (64:ff9b::/96) and deliberately leaves pool4 empty.
 # With an empty pool4 Jool uses the node's global IPv4 addresses - i.e. the WAN
 # address - as its translation source, and follows it across DHCP changes with
-# no runtime scripting.
+# no runtime scripting. The catch: that fallback is ports 61001-65535 only,
+# 4,535 transport addresses per protocol, and a TCP BIB holds one for two hours.
+# checkup reports the headroom and fails on Jool's "running out of pool4".
 
 config jool 'general'
 	option enabled '1'

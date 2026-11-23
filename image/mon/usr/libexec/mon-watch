@@ -196,6 +196,16 @@ body=/tmp/mon-watch.$$
 			fail_line "$l" | sed 's/^/  /'
 		done
 	fi
+	# A pool4 failure arrives minutes before its cause is unobservable: the
+	# kernel ring rolls over, and checkup only looks every ten minutes. Send
+	# the mappings and sessions raw instead of summarising them.
+	if printf '%s\n' "$now" | grep -q '^nat64 pool'; then
+		printf '\nnat64 bib (raw):\n'
+		jool -i nat64 bib display --tcp 2>/dev/null
+		printf '\nnat64 sessions (raw):\n'
+		jool -i nat64 session display --tcp --csv --numeric --no-headers 2>/dev/null
+		printf '\n'
+	fi
 	# The body ends on a plain line: a trailing indented block reads as quoted
 	# text to Gmail, which then hides it behind a "..." button.
 	printf '\n'
