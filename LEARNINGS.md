@@ -340,12 +340,13 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   seconds after the WAN comes up, and until then every timestamp - a mail's
   Date header, a syslog line - says the build date. The boot mail waits for the
   ntp `stratum` hotplug for that reason.
-- **A LAN client reads mon's reboot as the link going away.** cafe's dhcpcd
-  deleted its GUA and routes 14 s after mon stopped answering, re-solicited
-  into mon's boot window, and accepted a REPLY that carried timers but no
-  address; it then waits T1 before asking again - 1350 s in the observed case,
-  not the `expire in 43200` the log also prints. So `cafe.drasa.eu` is
-  IPv6-dead for roughly twenty minutes after every flash.
+- **A DHCPv6 lease taken in mon's boot window can sit stale for half an hour.**
+  One client dropped its GUA 14 s after mon stopped answering, re-solicited
+  into the boot window, and accepted a REPLY with timers but no usable address;
+  its T1 - not the `expire in 43200` the log prints - put the next Solicit
+  1350 s later. The timer is the lease's, not the client's IPv6: a host that
+  takes RAs is re-addressed by the first corrected RA, which is why the
+  2026-11-27 flash left cafe answering on its GUA two minutes after boot.
 - **`/tmp/dhcp.leases` is empty on every boot.** It is rebuilt from renewals,
   and a device renews at half its lease, so an absent lease proves nothing until
   one whole window has passed. The jail's check reads the silence off the lease
