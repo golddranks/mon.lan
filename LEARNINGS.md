@@ -147,6 +147,17 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   The 2026-10-23 fix (explicit 40001-65535, `ip_local_port_range` 32768-40000)
   was written but never committed,
   so the failure recurred on 2026-11-22.
+- **DNS64 also answers the router, and the router cannot use the answer.**
+  Every A-only name gets a synthesised AAAA in `64:ff9b::/96`, for mon's own
+  lookups as much as the LAN's, and Jool translates only forwarded traffic, so
+  a local `connect()` to that address leaves by the WAN and blackholes.
+  msmtp sat in `SYN_SENT` for the full 127 s of IPv6 SYN retries before it fell
+  back to the A record - on every mail since the relay was set up, and read as
+  a Mailgun tarpit.
+  The two-minute gap between a mail's own timestamp and its delivery was that
+  hang, not the provider. A `route6` of type `unreachable` for the prefix in
+  mon's own table turns it into an immediate failure; forwarded traffic never
+  consults that route, because translation happens in PREROUTING.
 
 ## Hardware
 

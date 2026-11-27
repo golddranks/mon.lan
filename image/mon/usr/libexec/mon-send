@@ -3,7 +3,9 @@
 #
 # The recipient comes from params/secrets.json (@ADMIN_EMAIL@); the SMTP server and its
 # credentials are msmtp's own /etc/msmtprc. When sending fails the message is
-# appended to /root/mon-notify.log rather than dropped.
+# appended to /root/mon-notify.log rather than dropped; when it succeeds, the
+# message is appended to /root/mon-mail.log, so the router keeps its own copy of
+# what it reported instead of leaving it only in the mailbox.
 #
 # The subject is the week's, not the event's: Gmail threads on the subject and
 # ignores References that point at a differently titled message, so every report
@@ -45,8 +47,15 @@ headers() {
 }
 
 err=/tmp/mon-send.$$
-if { headers; cat "$body"; } | msmtp "$to" 2>"$err"; then
-	rm -f "$err"
+msg=/tmp/mon-send-mail.$$
+{ headers; cat "$body"; } >"$msg"
+if msmtp "$to" <"$msg" 2>"$err"; then
+	{
+		printf '=== %s %s\n' "$(date +%FT%T%z)" "$event"
+		cat "$msg"
+		printf '\n'
+	} >> /root/mon-mail.log
+	rm -f "$msg" "$err"
 	exit 0
 fi
 
@@ -57,4 +66,4 @@ fi
 	sed 's/^/  /' "$err"
 	cat "$body"
 } >> /root/mon-notify.log
-rm -f "$err"
+rm -f "$msg" "$err"

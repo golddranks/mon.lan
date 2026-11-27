@@ -69,6 +69,18 @@ config interface 'wan6'
 	option reqaddress 'try'
 	option reqprefix '56'
 
+# The router's own lookups get the same DNS64 synthesis as the LAN's, but Jool
+# translates only forwarded traffic: a local client that connects to the
+# synthesised prefix leaves by the WAN and blackholes until IPv6's 127 s of SYN
+# retries run out (msmtp did exactly that, on every mail). `unreachable` fails
+# at once, so the client falls back to the A record. Forwarded traffic never
+# consults this route: translation happens in PREROUTING, before the IPv6
+# routing decision.
+config route6
+	option interface 'wan6'
+	option target '64:ff9b::/96'
+	option type 'unreachable'
+
 # --- WireGuard ---------------------------------------------------------------
 # SkeletoriLanVPN: a second /64 in the same ULA, forwarded to the LAN with no
 # NAT, so a client away from home reaches hosts by the names and addresses it

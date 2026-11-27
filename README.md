@@ -35,7 +35,8 @@ time.
   failure; `mon-watch` runs it every 10 min and mails when the failing set or a
   watched value (delegation, LAN GUA, newest releases) changes, so a clean
   renumbering is still reported; `mon-weekly` mails the full report; failed
-  sends go to `/root/mon-notify.log`.
+  sends go to `/root/mon-notify.log`, and every message sent is kept in
+  `/root/mon-mail.log`.
 
 ## ban
 
