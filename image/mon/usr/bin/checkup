@@ -255,12 +255,29 @@ else
 	fail "ban reachable" "no echo reply from $BAN_ULA"
 fi
 
+# The GUA check, the NAT64 probe and the clock comparison all reach ban over
+# ssh as ghost, so a key ghost does not accept - or a stale known_hosts pin -
+# is named here instead of turning into a missing answer further down.
+ban_ssh=no
+if [ ! -f "$GHOST_KEY" ]; then
+	skip "ban ssh" "no ghost key at $GHOST_KEY"
+elif ! ping6 -c 1 -W 1 "$BAN_ULA" >/dev/null 2>&1; then
+	skip "ban ssh" "ban is offline"
+elif [ "$(on_ban 'echo ok')" = ok ]; then
+	pass "ban ssh" "ghost@$BAN_ULA"
+	ban_ssh=ok
+else
+	fail "ban ssh" "ssh as ghost failed: check the ghost key and the known_hosts pin"
+fi
+
 # The AP must not form a GUA: mon forwards 80/443 to the LAN zone, so any
 # address on ban that is not the ULA would be reachable from the internet.
 if [ ! -f "$GHOST_KEY" ]; then
 	skip "ban no gua" "no ghost key at $GHOST_KEY"
 elif ! ping6 -c 1 -W 1 "$BAN_ULA" >/dev/null 2>&1; then
 	skip "ban no gua" "ban is offline"
+elif [ "$ban_ssh" != ok ]; then
+	skip "ban no gua" "ssh to ban failed; see the ban ssh check"
 else
 	ban_guas=$(on_ban 'ip -6 addr show dev br-lan' |
 		sed -n 's/^ *inet6 \([0-9a-fA-F:]*\)\/.* scope global.*/\1/p' |
@@ -361,6 +378,8 @@ if [ ! -f "$GHOST_KEY" ]; then
 	skip "nat64 datapath" "no ghost key at $GHOST_KEY"
 elif ! ping6 -c 1 -W 1 "$BAN_ULA" >/dev/null 2>&1; then
 	skip "nat64 datapath" "ban is offline; the probe needs a host on the LAN"
+elif [ "$ban_ssh" != ok ]; then
+	skip "nat64 datapath" "ssh to ban failed; see the ban ssh check"
 else
 	if on_ban '/usr/bin/ping -6 -c 1 -W 3 64:ff9b::808:808' >/dev/null 2>&1; then
 		icmp=ok
