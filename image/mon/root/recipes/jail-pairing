@@ -44,6 +44,8 @@ uci set wireless.jail_radio0.wps_pushbutton="$wps" || exit 1
 changed=
 if [ -n "$(uci changes wireless)" ]; then
 	uci commit wireless || exit 1
+	# uci commit can rewrite the file; the SAE/PSK material stays root-only.
+	chmod 600 /etc/config/wireless
 	wifi reload || exit 1
 	changed=1
 fi

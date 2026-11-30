@@ -30,6 +30,10 @@ SECRETS_DIR="${SECRETS_DIR:-${REPO_DIR}}"
 ACME_HOME="${SCRIPT_DIR}/.acme"
 RENEW_DAYS=30
 
+# acme.sh saves the Gandi token in account.conf.
+# Keep it root-private even when the cached certificate is reused.
+chmod 600 "${ACME_HOME}/account.conf" 2>/dev/null || true
+
 # A cached certificate we can reuse: present, and valid beyond RENEW_DAYS.
 seed_is_fresh() {
 	[ -s "${ACME_HOME}/$1_ecc/fullchain.cer" ] &&
@@ -76,4 +80,6 @@ for n in $stale; do
 		echo "prepare-cert: $n is still inside $RENEW_DAYS days" >&2
 	fi
 done
+# acme.sh may have created or rewritten account.conf during the run.
+chmod 600 "${ACME_HOME}/account.conf" 2>/dev/null || true
 exit 0

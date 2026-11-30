@@ -73,7 +73,15 @@ echo "${SOPS_SHA256}  ${SOPS_BIN}" | sha256sum -c -
 # The repo carries them only encrypted. Decrypt into a private directory on the
 # guest's own disk and drop it when the build ends.
 SECRETS_DIR=$(mktemp -d /var/tmp/monlan-secrets.XXXXXX)
-trap 'rm -rf "${SECRETS_DIR}"' EXIT
+# The rendered overlay carries the same substituted secrets.
+# Drop it with the decrypted tree on every exit path.
+cleanup() {
+	rm -rf "${SECRETS_DIR}"
+	if [ -n "${FILES_DIR:-}" ]; then
+		rm -rf "${FILES_DIR}"
+	fi
+}
+trap cleanup EXIT
 export SECRETS_DIR
 SOPS_AGE_KEY_FILE="${REPO_DIR}/build/.age-key"
 if [ ! -f "${SOPS_AGE_KEY_FILE}" ]; then
@@ -127,11 +135,13 @@ if [ -f "${FILES_DIR}/etc/msmtprc" ]; then
 	chmod 600 "${FILES_DIR}/etc/msmtprc"
 fi
 
-# The network config carries the WireGuard private keys, so it cannot be
-# world-readable.
-if [ -f "${FILES_DIR}/etc/config/network" ]; then
-	chmod 600 "${FILES_DIR}/etc/config/network"
-fi
+# These stay root-only because they carry secrets: WireGuard keys (network),
+# WiFi PSKs (wireless), and the Gandi token (acme, ddns).
+for cfg in network wireless acme ddns; do
+	if [ -f "${FILES_DIR}/etc/config/${cfg}" ]; then
+		chmod 600 "${FILES_DIR}/etc/config/${cfg}"
+	fi
+done
 
 # --- commit ----------------------------------------------------------------
 # Which commit the image came from, so the running box can say it.

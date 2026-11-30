@@ -107,6 +107,8 @@ EOF
 
 if [ "$changed" -eq 1 ]; then
 	uci commit network
+	# uci commit can rewrite the file; the WireGuard private keys stay root-only.
+	chmod 600 /etc/config/network
 	# netifd re-reads the config, but does not re-run setup for an interface
 	# whose own section did not change, and a peer section does not count.
 	# Reconfigure the interfaces whose peers moved; at first boot they are not up
