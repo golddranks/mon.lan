@@ -299,11 +299,33 @@ ban)
 	;;
 esac
 
-# --- build -----------------------------------------------------------------
+# --- package set (pre-flight) ------------------------------------------------
+# The ImageBuilder tarball is pinned by checksum, but the package feeds are not:
+# they are fetched at build time and updated in place (luci and uhttpd moved
+# between two builds a day apart). The recorded manifest is the lock, so resolve
+# the set before the image is built: a build that would ship different versions
+# stops here, without an image on disk to be mistaken for a finished one.
+PACKAGES_LIST=$(grep -v -e '^#' -e '^$' "${SCRIPT_DIR}/packages/${DEVICE}.txt" | tr '\n' ' ')
+MANIFEST="${SCRIPT_DIR}/manifests/${DEVICE}.manifest"
+
 cd "${BUILD_DIR}/${IB_NAME}"
+make -s manifest PROFILE="${PROFILE}" PACKAGES="${PACKAGES_LIST}" \
+	>"${BUILD_DIR}/resolved.manifest"
+
+if [ -f "${MANIFEST}" ] && ! diff -u "${MANIFEST}" \
+	"${BUILD_DIR}/resolved.manifest" >"${BUILD_DIR}/manifest.diff" 2>&1; then
+	cat "${BUILD_DIR}/manifest.diff" >&2
+	echo >&2
+	echo "ERROR: the feeds resolve a different package set than ${MANIFEST}." >&2
+	echo "Nothing has been built. To accept it, record the set and build again:" >&2
+	echo "  cp '${BUILD_DIR}/resolved.manifest' '${MANIFEST}'" >&2
+	exit 1
+fi
+
+# --- build -----------------------------------------------------------------
 make image \
 	PROFILE="${PROFILE}" \
-	PACKAGES="$(grep -v -e '^#' -e '^$' "${SCRIPT_DIR}/packages/${DEVICE}.txt" | tr '\n' ' ')" \
+	PACKAGES="${PACKAGES_LIST}" \
 	FILES="${FILES_DIR}"
 
 # --- collect artifacts -----------------------------------------------------
@@ -314,12 +336,9 @@ mkdir -p "${OUT_DIR}/targets"
 find "bin/targets/${TARGET_PATH}" -maxdepth 1 -type f \
 	-exec cp -a {} "${OUT_DIR}/targets/" \;
 
-# --- package set ------------------------------------------------------------
-# The ImageBuilder tarball is pinned by checksum, but the package feeds are not:
-# they are fetched at build time and updated in place (luci and uhttpd moved
-# between two builds a day apart). The recorded manifest is the lock, so a build
-# that resolves different versions stops here instead of shipping them silently.
-MANIFEST="${SCRIPT_DIR}/manifests/${DEVICE}.manifest"
+# --- package set (race guard) ------------------------------------------------
+# The pre-flight compared the feed set before building; a mirror that moves
+# between then and now leaves the image carrying a set nobody reviewed.
 built_manifest=$(find "${OUT_DIR}/targets" -maxdepth 1 -name '*.manifest' | head -n 1)
 if [ -n "${built_manifest}" ] && [ -f "${MANIFEST}" ]; then
 	if ! diff -u "${MANIFEST}" "${built_manifest}" >"${BUILD_DIR}/manifest.diff"; then
