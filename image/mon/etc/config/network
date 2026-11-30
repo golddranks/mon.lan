@@ -47,14 +47,14 @@ config interface 'lan'
 	list ip6addr '@ULA@::1/64'
 
 config device
-	option name 'br-iot'
+	option name 'br-jail'
 	option type 'bridge'
 
 # IPv4-only by design: the jail exists for devices that cannot use this LAN's
 # addressing, so it gets an address and NAT and nothing else. No ports - only
 # the jail SSID on radio0 joins it.
-config interface 'iot'
-	option device 'br-iot'
+config interface 'jail'
+	option device 'br-jail'
 	option proto 'static'
 	option ipaddr '10.10.1.1'
 	option netmask '255.255.255.0'

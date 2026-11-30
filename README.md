@@ -23,7 +23,7 @@ time.
   router. Inbound TCP 80/443 goes to LAN hosts; input stays closed.
 - `mon.lan`, `ban.lan`, `cafe.lan`, `bead.lan`: static ULA entries in the LAN
   resolver.
-- **Jail**: `SkeletorJail` on radio0 (2.4 GHz) over `br-iot`, `10.10.1.1/24`,
+- **Jail**: `SkeletorJail` on radio0 (2.4 GHz) over `br-jail`, `10.10.1.1/24`,
   DHCPv4, masquerade to the WAN, no IPv6, WPA2/WPA3 mixed, client isolation -
   for devices that cannot use the IPv6-only LAN or WPA3.
 - **Wireless**: one SSID on both bands (ch 1 / 36, `JP`, WPA3-SAE, PMF

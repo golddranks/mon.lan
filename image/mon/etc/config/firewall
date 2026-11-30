@@ -40,8 +40,8 @@ config zone
 # The jail: IPv4-only, NATed to the WAN, and unable to reach the LAN - the
 # forwarding policy rejects it, so only DHCP and DNS to the router are allowed.
 config zone
-	option name 'iot'
-	list network 'iot'
+	option name 'jail'
+	list network 'jail'
 	option input 'REJECT'
 	option output 'ACCEPT'
 	option forward 'REJECT'
@@ -71,7 +71,7 @@ config forwarding
 	option dest 'wan'
 
 config forwarding
-	option src 'iot'
+	option src 'jail'
 	option dest 'wan'
 
 config forwarding
@@ -183,14 +183,14 @@ config rule
 
 config rule
 	option name 'Allow-Jail-DHCP'
-	option src 'iot'
+	option src 'jail'
 	option proto 'udp'
 	option dest_port '67'
 	option target 'ACCEPT'
 
 config rule
 	option name 'Allow-Jail-DNS'
-	option src 'iot'
+	option src 'jail'
 	option proto 'tcpudp'
 	option dest_port '53'
 	option target 'ACCEPT'
@@ -216,7 +216,7 @@ config rule
 # nothing else until this answered.
 config rule
 	option name 'Allow-Jail-Ping'
-	option src 'iot'
+	option src 'jail'
 	option proto 'icmp'
 	option icmp_type 'echo-request'
 	option target 'ACCEPT'

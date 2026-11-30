@@ -43,7 +43,7 @@ BEAD_ULA="$ula_stem::bead"
 PREFIX_STEM="64:ff9b::"
 JOOL_INSTANCE="nat64"
 CERT_MIN_DAYS=14
-IOT_SILENCE_H=24
+JAIL_SILENCE_H=24
 NIXOS_PIN_GRACE_DAYS=2
 PUSH_PAGE=100
 SPACE_MAX_PCT=90
@@ -310,21 +310,21 @@ info "usteer peers" "${peers:-0} peer(s)"
 # grace without hiding it. The file is under /tmp and empty on boot, so absence
 # says nothing until the box has been up for the whole silence window. Changing
 # the leasetime misreads the leases granted under the old one until they expire.
-iot_silence=$(( IOT_SILENCE_H * 3600 ))
-iot_lease=$(uci -q get dhcp.iot.leasetime)
-case "$iot_lease" in
-*d) iot_lease_s=$(( ${iot_lease%d} * 86400 )) ;;
-*h) iot_lease_s=$(( ${iot_lease%h} * 3600 )) ;;
-*m) iot_lease_s=$(( ${iot_lease%m} * 60 )) ;;
-*) iot_lease_s= ;;
+jail_silence=$(( JAIL_SILENCE_H * 3600 ))
+jail_lease=$(uci -q get dhcp.jail.leasetime)
+case "$jail_lease" in
+*d) jail_lease_s=$(( ${jail_lease%d} * 86400 )) ;;
+*h) jail_lease_s=$(( ${jail_lease%h} * 3600 )) ;;
+*m) jail_lease_s=$(( ${jail_lease%m} * 60 )) ;;
+*) jail_lease_s= ;;
 esac
 uptime_s=$(cut -d' ' -f1 /proc/uptime)
 uptime_s=${uptime_s%%.*}
 lease_now=$(date +%s)
-if [ -z "$iot_lease_s" ]; then
-	fail "iot lease" "'$iot_lease' is not a duration like '36h'"
-elif [ "$iot_lease_s" -le "$iot_silence" ]; then
-	fail "iot lease" "$iot_lease holds an address for less than the ${IOT_SILENCE_H}h of silence allowed"
+if [ -z "$jail_lease_s" ]; then
+	fail "jail lease" "'$jail_lease' is not a duration like '36h'"
+elif [ "$jail_lease_s" -le "$jail_silence" ]; then
+	fail "jail lease" "$jail_lease holds an address for less than the ${JAIL_SILENCE_H}h of silence allowed"
 else
 	for section in $(uci -q show dhcp |
 		sed -n 's/^dhcp\.\(@host\[[0-9]*\]\)\.mac=.*/\1/p'); do
@@ -333,16 +333,16 @@ else
 		exp=$(awk -v mac="$mac" -v now="$lease_now" '
 			tolower($2) == mac && $1 + 0 > now { print $1; exit }' /tmp/dhcp.leases 2>/dev/null)
 		if [ -n "$exp" ]; then
-			silent=$(( iot_lease_s - (exp - lease_now) ))
-			if [ "$silent" -ge "$iot_silence" ]; then
-				fail "iot $name" "silent for $(( silent / 3600 ))h; the lease has $((( exp - lease_now ) / 3600 ))h left"
+			silent=$(( jail_lease_s - (exp - lease_now) ))
+			if [ "$silent" -ge "$jail_silence" ]; then
+				fail "jail $name" "silent for $(( silent / 3600 ))h; the lease has $((( exp - lease_now ) / 3600 ))h left"
 			else
-				pass "iot $name" "silent for $(( silent / 3600 ))h"
+				pass "jail $name" "silent for $(( silent / 3600 ))h"
 			fi
-		elif [ "$uptime_s" -lt "$iot_silence" ]; then
-			skip "iot $name" "not seen in the $(( uptime_s / 3600 ))h since mon booted"
+		elif [ "$uptime_s" -lt "$jail_silence" ]; then
+			skip "jail $name" "not seen in the $(( uptime_s / 3600 ))h since mon booted"
 		else
-			fail "iot $name" "silent for at least $(( uptime_s / 3600 ))h; no lease"
+			fail "jail $name" "silent for at least $(( uptime_s / 3600 ))h; no lease"
 		fi
 	done
 fi
