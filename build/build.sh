@@ -126,6 +126,19 @@ rm -rf "${FILES_DIR}"
 cp -a "${REPO_DIR}/image/${DEVICE}" "${FILES_DIR}"
 find "${FILES_DIR}" -type f -exec sed -i -f "${VARS}" -f "${SECRETS}" {} +
 
+# --- pinned host keys -------------------------------------------------------
+# mon pins ban's host key for the checks that reach ban over ssh as ghost. The
+# public half is committed next to the private one, so the pin is rendered from
+# it here and cannot go stale when the key is rotated.
+if [ -f "${FILES_DIR}/root/.ssh/known_hosts" ]; then
+	BAN_PUB="${SECRETS_DIR}/files/ban/dropbear_ed25519_host_key.pub"
+	[ -f "${BAN_PUB}" ] || {
+		echo "ERROR: ${BAN_PUB} is missing; it holds ban's host key public half." >&2
+		exit 1
+	}
+	sed -i "s|@BAN_HOST_KEY@|$(cat "${BAN_PUB}")|" "${FILES_DIR}/root/.ssh/known_hosts"
+fi
+
 # git records only the executable bit, so files carried in the overlay arrive
 # as 0644. crond would still read the crontab, and mon-send would still read the
 # mail config, but neither should be world-readable.
