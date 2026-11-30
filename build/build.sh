@@ -50,6 +50,7 @@ VARS="${REPO_DIR}/params/vars.sed"
 
 # SSH authorized_keys live in a separate repo; fetch them at build time.
 PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/main/authorized_keys_strict"
+PUBKEYS_SHA256="680e03f4fa4ac54bd27dfff407ba3ae43f6f3e45164ee004344c69be91734e13"
 
 # --- build dependencies ----------------------------------------------------
 sudo apt-get install -y build-essential file gawk git wget unzip python3 zstd acme.sh jq
@@ -166,7 +167,7 @@ printf '%s\n' "${ROOT_HASH}" |
 
 # Any '@TOKEN@' left in the rendered overlay means a value was never
 # substituted. Baking a placeholder is silent and dangerous (a literal
-# '@WIFI_PW@' passphrase, an '@GANDI_API_KEY@' that always 401s), so refuse.
+# '@MAIN_WIFI_PW@' passphrase, an '@GANDI_API_KEY@' that always 401s), so refuse.
 UNSUBSTITUTED=$(grep -rlE '@[A-Z_][A-Z_0-9]*@' "${FILES_DIR}" 2>/dev/null) || true
 if [ -n "${UNSUBSTITUTED}" ]; then
 	echo "ERROR: unsubstituted token(s) in the rendered overlay:" >&2
@@ -206,6 +207,19 @@ fi
 wget -q -O "${FILES_DIR}/etc/dropbear/authorized_keys" "${PUBKEYS_URL}" || true
 [ -s "${FILES_DIR}/etc/dropbear/authorized_keys" ] ||
 	{ echo "ERROR: no SSH keys fetched from ${PUBKEYS_URL}" >&2; exit 1; }
+# Ed25519 only. The keys are fetched over the network at build time, and a key
+# of another type is a change to notice, not a variant to accommodate.
+bad=$(awk '!/^[[:space:]]*(#|$)/ && !/(^|[[:space:]])ssh-ed25519[[:space:]]/' \
+	"${FILES_DIR}/etc/dropbear/authorized_keys")
+[ -z "$bad" ] || {
+	echo "ERROR: ${PUBKEYS_URL} has a key that is not Ed25519:" >&2
+	echo "$bad" >&2
+	exit 1
+}
+# The file comes over the network, so pin the exact bytes: a key that changes in
+# the repo is a change to review here, not to pick up silently.
+echo "${PUBKEYS_SHA256}  ${FILES_DIR}/etc/dropbear/authorized_keys" | sha256sum -c - ||
+	{ echo "ERROR: ${PUBKEYS_URL} changed; review it and update PUBKEYS_SHA256" >&2; exit 1; }
 # dropbear walks every component of the key path and refuses any that is
 # writable by group/other. The build umask (002) would otherwise leave the
 # directory at 0775 and the file at 0664, silently disabling key auth.
