@@ -244,6 +244,12 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
 - **`scp` splits the destination on the first colon**, so an IPv6 address has to
   be bracketed: `root@[fd42:6d6f:6e00::1]:/tmp/x`.
   Unbracketed, scp reports `connection lost`, which reads like the link dropping.
+- **`dbclient` reads only dropbear's own key format.** Handed an OpenSSH
+  private key it exits `String too long` before authentication, while the same
+  file works for ssh. The ghost key therefore stays in dropbear's 83-byte form
+  (`ssh-ed25519` plus the 64-byte secret), with the `.pub` side taken from
+  `dropbearkey -y`. Nothing in the build or on the router ships
+  `dropbearconvert`, so regenerate with `dropbearkey`, not `ssh-keygen`.
 
 ## WireGuard
 
@@ -356,3 +362,14 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   that starts failing within minutes of a flash is evidence about what the
   flash changed, not about the network. Assess that first; when the commit did
   it, fix it and amend the commit instead of carrying a follow-up.
+- **`git reflog expire --expire=now --all` also expires the stash.**
+  The reflog of `refs/stash` is the stash list itself, so every entry but the
+  one the ref points at disappears, and a following `gc --prune=now` deletes
+  their commits. Pruning unreachable objects to get rid of a leaked blob is
+  not safe while stashes exist; keep the count of what is there first.
+- **`sops set` parses flags only before the filename.** Its CLI stops at the
+  first positional, so a `--value-file` placed after the file is just another
+  argument. The index needs quoted components as well —
+  `["tokens"]["KEY"]`, not `[tokens][KEY]` — and both mistakes print the same
+  `Invalid set index format`. `--value-file` is worth the trouble: it keeps
+  the value out of the process list.
