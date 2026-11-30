@@ -37,6 +37,7 @@ set -- curl -sS -X PUT \
 	-H "Content-Type: application/json" \
 	-d "$(json_dump)" \
 	--connect-timeout 30 \
+	--max-time 60 \
 	-w "%{http_code}" \
 	-o "$DATFILE"
 
