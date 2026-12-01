@@ -105,22 +105,8 @@ if [ -n "${changed}" ]; then
 fi
 COMMIT=$(git --no-optional-locks -C "${REPO_DIR}" rev-parse HEAD)
 
-# --- certificate seed ------------------------------------------------------
-# The image carries a current certificate so that a flash does not spend one of
-# Let's Encrypt's five issuances per 168 hours for the same name. prepare-cert
-# issues through DNS-01 when the seed is inside 30 days of expiry and does
-# nothing otherwise; the router keeps renewing its own certificate afterwards.
-"${SCRIPT_DIR}/prepare-cert.sh" ${CERTS}
-
-# --- fetch image builder ---------------------------------------------------
-mkdir -p "${BUILD_DIR}"
-cd "${BUILD_DIR}"
-wget -nc -q "${IB_URL}"
-echo "${IB_SHA256}  ${IB_TAR}" | sha256sum -c -
-rm -rf "${IB_NAME}"
-tar --zstd -xf "${IB_TAR}"
-
 # --- render overlay (substitute params/vars.sed and secrets.sed in every file) ---
+mkdir -p "${BUILD_DIR}"
 FILES_DIR="${BUILD_DIR}/files"
 rm -rf "${FILES_DIR}"
 cp -a "${REPO_DIR}/image/${DEVICE}" "${FILES_DIR}"
@@ -270,7 +256,14 @@ if [ -f "${GHOST_KEY}" ]; then
 	esac
 fi
 
-# --- Let's Encrypt certificates ---------------------------------------------
+# --- certificate cache: renew ----------------------------------------------
+# The image carries a current certificate so that a flash does not spend one of
+# Let's Encrypt's five issuances per 168 hours for the same name. prepare-cert
+# issues through DNS-01 when the seed is inside 30 days of expiry and does
+# nothing otherwise; the router keeps renewing its own certificate afterwards.
+"${SCRIPT_DIR}/prepare-cert.sh" ${CERTS}
+
+# --- certificate cache: bake ------------------------------------------------
 # `sysupgrade -n` wipes /etc, so the image carries the certificate
 # build/prepare-cert.sh left in build/.acme, a cache that saves a reissue across
 # flashes. For mon the certificate alone is not enough: acme-common decides
@@ -325,6 +318,13 @@ ban)
 	fi
 	;;
 esac
+
+# --- fetch image builder ---------------------------------------------------
+cd "${BUILD_DIR}"
+wget -nc -q "${IB_URL}"
+echo "${IB_SHA256}  ${IB_TAR}" | sha256sum -c -
+rm -rf "${IB_NAME}"
+tar --zstd -xf "${IB_TAR}"
 
 # --- package set (pre-flight) ------------------------------------------------
 # The ImageBuilder tarball is pinned by checksum, but the package feeds are not:
