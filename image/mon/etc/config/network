@@ -89,6 +89,8 @@ config route6
 config interface 'lan_vpn'
 	option proto 'wireguard'
 	option private_key '@LAN_VPN_KEY@'
+	# PSK shared by every peer on this interface.
+	option psk '@WG_PSK@'
 	option listen_port '51820'
 	list addresses '@ULA@:1::1/64'
 
@@ -98,6 +100,7 @@ config interface 'lan_vpn'
 config interface 'jail_vpn'
 	option proto 'wireguard'
 	option private_key '@JAIL_VPN_KEY@'
+	option psk '@WG_PSK@'
 	option listen_port '51821'
 	list addresses '10.10.2.1/24'
 

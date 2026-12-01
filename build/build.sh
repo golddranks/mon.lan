@@ -93,6 +93,29 @@ export SOPS_AGE_KEY_FILE
 "${SCRIPT_DIR}/secrets-decrypt.sh" "${SECRETS_DIR}"
 SECRETS="${SECRETS_DIR}/secrets.sed"
 
+# --- validate secret values -------------------------------------------------
+# The root password hash is opaque, so a typo in it is invisible in a diff and
+# `crypt()` will simply never match - silently locking you out of the device.
+# secrets.sed uses SHA-512 crypt ($6$), whose digest is always 86 characters,
+# so refuse to ship anything that is not a complete SHA-512 hash.
+ROOT_HASH=$(jq -r '.tokens.ROOT_PW_HASH' "${SECRETS_DIR}/.secrets.json")
+# The '$' characters below are literal grep anchors/escapes, not expansions.
+# shellcheck disable=SC2016
+printf '%s\n' "${ROOT_HASH}" |
+	grep -Eq '^\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$' || {
+	echo "ERROR: ROOT_PW_HASH is missing or not a SHA-512 crypt hash:" >&2
+	echo "       '${ROOT_HASH}'" >&2
+	echo "       Expected \$6\$<salt>\$<86-character digest>." >&2
+	exit 1
+}
+
+# WG_PSK must be a 32-byte base64 key.
+psk=$(jq -r '.tokens.WG_PSK' "${SECRETS_DIR}/.secrets.json")
+printf '%s\n' "${psk}" | grep -Eq '^[A-Za-z0-9+/]{43}=$' || {
+	echo "ERROR: WG_PSK is missing or not a 32-byte base64 key." >&2
+	exit 1
+}
+
 # --- clean tree ------------------------------------------------------------
 # The image records the commit it came from, so a build refuses a checkout that
 # carries changes outside a commit. --no-optional-locks keeps the guest from
@@ -147,23 +170,7 @@ done
 # Which commit the image came from, so the running box can say it.
 printf '%s\n' "${COMMIT}" >"${FILES_DIR}/etc/mon-commit"
 
-# --- validate secrets ------------------------------------------------------
-# The root password hash is opaque, so a typo in it is invisible in a diff and
-# `crypt()` will simply never match - silently locking you out of the device.
-# secrets.sed uses SHA-512 crypt ($6$), whose digest is always 86 characters,
-# so refuse to ship anything that is not a complete SHA-512 hash.
-ROOT_HASH=$(sed -n 's/^.*root:\([^:]*\):.*/\1/p' \
-	"${FILES_DIR}/etc/uci-defaults/99-root-password")
-# The '$' characters below are literal grep anchors/escapes, not expansions.
-# shellcheck disable=SC2016
-printf '%s\n' "${ROOT_HASH}" |
-	grep -Eq '^\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}$' || {
-	echo "ERROR: root password hash is missing, unsubstituted, or malformed:" >&2
-	echo "       '${ROOT_HASH}'" >&2
-	echo "       Expected \$6\$<salt>\$<86-character digest>." >&2
-	exit 1
-}
-
+# --- validate the render ----------------------------------------------------
 # Any '@TOKEN@' left in the rendered overlay means a value was never
 # substituted. Baking a placeholder is silent and dangerous (a literal
 # '@MAIN_WIFI_PW@' passphrase, an '@GANDI_API_KEY@' that always 401s), so refuse.
