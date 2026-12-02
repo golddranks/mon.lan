@@ -23,6 +23,10 @@ config dnsmasq
 	option authoritative '1'
 	option readethers '1'
 	option leasefile '/tmp/dhcp.leases'
+	# DNS-SD records for the services reached over lan_vpn live in
+	# /etc/dnsmasq.d; the default confdir is in /tmp and would lose them at
+	# every boot.
+	option confdir '/etc/dnsmasq.d'
 	option noresolv '1'
 	list server '127.0.0.1#1053'
 	option nonwildcard '1'
