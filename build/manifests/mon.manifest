@@ -12,9 +12,9 @@ coreutils - 9.9-r2
 coreutils-df - 9.9-r2
 coreutils-timeout - 9.9-r2
 curl - 8.23.0-r1
-ddns-scripts - 2.8.6-r1
-ddns-scripts-gandi - 2.8.6-r1
-ddns-scripts-services - 2.8.6-r1
+ddns-scripts - 2.8.7-r1
+ddns-scripts-gandi - 2.8.7-r1
+ddns-scripts-services - 2.8.7-r1
 dnsmasq - 2.93-r4
 dropbear - 2025.89-r3
 e2fsprogs - 1.47.3-r1
