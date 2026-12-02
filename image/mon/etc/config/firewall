@@ -203,6 +203,18 @@ config rule
 	option dest_port '51820 51821'
 	option target 'ACCEPT'
 
+# A jail client that connects to the VPN addresses mon's own WAN address, so
+# the packet arrives on br-jail and is input to the router rather than
+# forwarded: without this rule the jail zone's input policy rejects it and the
+# handshake never reaches WireGuard. The ports are already open to the whole
+# WAN, so this grants the jail nothing the internet does not already have.
+config rule
+	option name 'Allow-Jail-WireGuard'
+	option src 'jail'
+	option proto 'udp'
+	option dest_port '51820 51821'
+	option target 'ACCEPT'
+
 # The jail VPN resolves names through the router and reaches nothing else of it.
 config rule
 	option name 'Allow-JailVPN-DNS'
