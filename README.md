@@ -99,3 +99,8 @@ Edit with `sops params/secrets.json` or `sops params/files/<path>.enc`.
 
 `jail-pairing on|off` opens the jail so a WPS device can pair; cron closes it
 at 04:35 either way.
+
+`wg-add-peer` asks for an interface and a name, generates the client keypair,
+adds the peer, prints the client config, and mails the TSV row (the private key
+stays on the terminal). Paste that row into `image/mon/etc/wireguard/` to keep
+the peer across a reflash.

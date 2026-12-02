@@ -1,0 +1,93 @@
+#!/bin/sh
+# wg-add-peer - add a peer to a WireGuard interface.
+#
+# Asks for the interface and a name, generates the client keypair,
+# adds the peer and converges it live. The client config goes to the terminal;
+# the TSV row is also mailed, since only it has to survive `sysupgrade -n`.
+set -eu
+
+die() { echo "wg-add-peer: $*" >&2; exit 1; }
+TAB=$(printf '\t')
+
+printf 'interface (lan/jail): ' >&2
+read -r iface
+ulatoken='' ulaprefix=''
+case "$iface" in
+lan)
+	wgif=lan_vpn port=51820 cidr=128 max=65535
+	base=$(uci -q get network.globals.ula_prefix)
+	base=${base%::/48}
+	# The overlay is rendered by build.sh, so a literal token here would be
+	# substituted; assemble it to print the repo's form of the row.
+	ulatoken='@'"ULA@"
+	ulaprefix=$base
+	vpn=$(uci -q get network.lan_vpn.addresses)
+	vpn=${vpn%%/*}
+	vpn=${vpn%::*}
+	net="$vpn::" dns="$base::1" allowed="$base::/64, $vpn::/64"
+	;;
+jail)
+	wgif=jail_vpn port=51821 cidr=32 max=254
+	gw=$(uci -q get network.jail_vpn.addresses)
+	gw=${gw%%/*}
+	net="${gw%.*}." dns=$gw allowed='0.0.0.0/0, ::/0'
+	;;
+*) die "expected lan or jail" ;;
+esac
+
+printf 'name: ' >&2
+read -r name
+case "$name" in '' | '#'* | *"$TAB"*) die "invalid name" ;; esac
+
+tsv=/etc/wireguard/$wgif.tsv
+[ -f "$tsv" ] || die "$tsv not found"
+
+# The next host number: one past the highest already listed.
+host=$(awk -F"$TAB" -v net="$net" '
+	$1 !~ /^#/ {
+		ip = $3; sub("/.*", "", ip)
+		if (index(ip, net) == 1) {
+			h = substr(ip, length(net) + 1)
+			if (h ~ /^[0-9]+$/ && h > m) m = h
+		}
+	}
+	END { print m ? m + 1 : 2 }' "$tsv")
+[ "$host" -le "$max" ] || die "no free address on $wgif"
+
+priv=$(uci -q get "network.$wgif.private_key")
+monkey=$(printf '%s\n' "$priv" | wg pubkey)
+psk=$(uci -q get "network.$wgif.psk")
+client=$(wg genkey)
+cpub=$(printf '%s\n' "$client" | wg pubkey)
+
+addr="$net$host/$cidr"
+# The live TSV and the client config keep the rendered address; the row meant
+# for the repo carries the token instead.
+repoaddr=$addr
+[ -n "$ulatoken" ] && repoaddr="$ulatoken${addr#"$ulaprefix"}"
+printf '%s\t%s\t%s\n' "$name" "$cpub" "$addr" >>"$tsv"
+/usr/libexec/wireguard-peers
+
+printf '\n[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = %s\n' \
+	"$client" "$addr" "$dns"
+printf '\n[Peer]\nPublicKey = %s\nPresharedKey = %s\n' "$monkey" "$psk"
+printf 'Endpoint = vpn.drasa.eu:%s\nAllowedIPs = %s\n' \
+	"$port" "$allowed"
+
+printf '\nTSV row for image/mon/etc/wireguard/%s.tsv:\n%s\t%s\t%s\n' \
+	"$wgif" "$name" "$cpub" "$repoaddr"
+echo "Live now; add it to the repo, or the next sysupgrade -n drops it."
+
+body=/tmp/wg-peer.$$
+trap 'rm -f "$body"' EXIT
+printf 'WireGuard peer added on mon.
+
+interface: %s
+name: %s
+address: %s
+
+TSV row for image/mon/etc/wireguard/%s.tsv:
+
+%s	%s	%s
+' "$wgif" "$name" "$addr" "$wgif" "$name" "$cpub" "$repoaddr" >"$body"
+/usr/libexec/mon-send wg-peer "$body"

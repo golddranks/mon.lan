@@ -69,9 +69,7 @@ for file in /etc/wireguard/*.tsv; do
 			ref=$(uci add network "wireguard_$iface")
 			uci set "network.$ref.description=$desc"
 			uci set "network.$ref.public_key=$key"
-			if [ -n "$psk" ]; then
-				uci set "network.$ref.preshared_key=$psk"
-			fi
+			uci set "network.$ref.preshared_key=$psk"
 			for one in $(printf '%s' "$ips" | tr ',' ' '); do
 				uci add_list "network.$ref.allowed_ips=$one"
 			done
@@ -95,11 +93,7 @@ for file in /etc/wireguard/*.tsv; do
 			record_touch "$iface"
 		fi
 		if [ "$(uci_get "$ref.preshared_key")" != "$psk" ]; then
-			if [ -n "$psk" ]; then
-				uci set "network.$ref.preshared_key=$psk"
-			else
-				uci -q delete "network.$ref.preshared_key"
-			fi
+			uci set "network.$ref.preshared_key=$psk"
 			changed=1
 			record_touch "$iface"
 		fi

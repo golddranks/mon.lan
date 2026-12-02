@@ -1,14 +1,15 @@
 #!/bin/sh
 # jail-pairing on|off - open the jail for a device that pairs by WPS button.
 #
-# `on` drops client isolation, enables WPS and arms a two-minute push-button
-# window (push-button only, so no PIN to guess); `off` puts both back.
+# `on` drops client isolation,
+# enables WPS and arms a two-minute push-button window (push-button only,
+# so no PIN to guess); `off` puts both back.
 #
 # The IoT air conditioner in SkeletorJail needed exactly this functionality,
 # and nothing else uses either.
 #
-# The reload touches only the changed WiFi endpoint, but the jail's clients
-# re-associate and a slow one can take two minutes.
+# The reload touches only the changed WiFi endpoint,
+# but the jail's clients re-associate and a slow one can take two minutes.
 #
 # Isolation disabled and WPS enabled isn't ideal for security,
 # so cron runs `off` at 04:35.
@@ -24,7 +25,7 @@ off)
 	wps=0
 	;;
 *)
-	echo "usage: ${0##*/} on|off" >&2
+	echo "usage: jail-pairing on|off" >&2
 	exit 2
 	;;
 esac
@@ -60,15 +61,15 @@ tries=0
 until hostapd_cli -i "$iface" ping >/dev/null 2>&1; do
 	tries=$((tries + 1))
 	[ "$tries" -ge 20 ] && {
-		echo "${0##*/}: $iface did not come up" >&2
+		echo "jail-pairing: $iface did not come up" >&2
 		exit 1
 	}
 	sleep 1
 done
 
 out=$(hostapd_cli -i "$iface" wps_pbc 2>&1)
-[ "$out" = OK ] || { echo "${0##*/}: $iface refused PBC: $out" >&2; exit 1; }
+[ "$out" = OK ] || { echo "jail-pairing: $iface refused PBC: $out" >&2; exit 1; }
 
 echo "isolate=$isolate wps=$wps, push-button window armed for two minutes"
-echo "press the device's WPS button, then run '${0##*/} off'."
+echo "press the device's WPS button, then run 'jail-pairing off'."
 hostapd_cli -i "$iface" wps_get_status
