@@ -49,10 +49,11 @@ if [ ! -x "$CHECKUP" ]; then
 fi
 
 # checkup prints "[FAIL]\tlabel\ttext" and the state file records only the
-# label, so this looks the label up by field and formats the line for the mail.
+# label, so this looks the label up by field and formats the line for the mail,
+# keeping checkup's marker so a mail line reads like the report it came from.
 fail_line() {
 	printf '%s\n' "$out" |
-		awk -F'\t' -v l="$1" '$1 == "[FAIL]" && $2 == l { print $2 ": " $3 }'
+		awk -F'\t' -v l="$1" '$1 == "[FAIL]" && $2 == l { print "[FAIL] " $2 ": " $3 }'
 }
 
 # Extracts the failing labels into $now and the observed values into $now_vals.
