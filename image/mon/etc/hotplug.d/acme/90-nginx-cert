@@ -12,7 +12,7 @@
 
 src=/etc/ssl/acme
 ban_host=fd42:6d6f:6e00::2
-ban_key=/root/.ssh/id_ed25519
+ban_key=/root/.ssh/id_rsa
 ban_ssh="ssh -T -i $ban_key ghost@$ban_host"
 ban_dir=/home/ghost/incoming
 

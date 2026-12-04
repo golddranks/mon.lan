@@ -66,6 +66,10 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   `/etc/dropbear`. Only `list keyfile` in `/etc/config/dropbear` binds the
   server to named keys. ECDSA is not compiled into this build, so its
   generation fails and the type simply never exists.
+- **A regenerated RSA host key is 2048 bits.** `dropbearkey -t rsa` defaults to
+  2048 and the init above calls it with no `-s`, so the 4096-bit key exists only
+  because the image bakes it; 4096 is also dropbear's ceiling. Ed25519 was
+  retired in favour of it, and the `keyfile` list names the RSA key alone.
 - **`/etc/init.d/dropbear restart` can silently no-op.** We found two live
   servers with different argv and an unchanged pid file after "restarting" it.
   Verify with `ps`, not with the init script's exit status.
@@ -246,8 +250,8 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   Unbracketed, scp reports `connection lost`, which reads like the link dropping.
 - **`dbclient` reads only dropbear's own key format.** Handed an OpenSSH
   private key it exits `String too long` before authentication, while the same
-  file works for ssh. The ghost key therefore stays in dropbear's 83-byte form
-  (`ssh-ed25519` plus the 64-byte secret), with the `.pub` side taken from
+  file works for ssh. The ghost key therefore stays in dropbear's own form,
+  written by `dropbearkey -t rsa -s 4096`, with the `.pub` side taken from
   `dropbearkey -y`. Nothing in the build or on the router ships
   `dropbearconvert`, so regenerate with `dropbearkey`, not `ssh-keygen`.
 

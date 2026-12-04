@@ -49,7 +49,7 @@ PUSH_PAGE=100
 SPACE_MAX_PCT=90
 CACHE=/tmp/checkup.cache
 mkdir -p "$CACHE"
-GHOST_KEY="/root/.ssh/id_ed25519"
+GHOST_KEY="/root/.ssh/id_rsa"
 
 bad=0
 

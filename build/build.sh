@@ -50,7 +50,7 @@ VARS="${REPO_DIR}/params/vars.sed"
 
 # SSH authorized_keys live in a separate repo; fetch them at build time.
 PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/main/authorized_keys_strict"
-PUBKEYS_SHA256="680e03f4fa4ac54bd27dfff407ba3ae43f6f3e45164ee004344c69be91734e13"
+PUBKEYS_SHA256="7b6481e78f38ac3471619266c09ca94c6ed7cfd946bfa53972260175dc4c3223"
 
 # --- build dependencies ----------------------------------------------------
 sudo apt-get install -y build-essential file gawk git wget unzip python3 zstd acme.sh jq
@@ -140,7 +140,7 @@ find "${FILES_DIR}" -type f -exec sed -i -f "${VARS}" -f "${SECRETS}" {} +
 # public half is committed next to the private one, so the pin is rendered from
 # it here and cannot go stale when the key is rotated.
 if [ -f "${FILES_DIR}/root/.ssh/known_hosts" ]; then
-	BAN_PUB="${SECRETS_DIR}/files/ban/dropbear_ed25519_host_key.pub"
+	BAN_PUB="${SECRETS_DIR}/files/ban/dropbear_rsa_host_key.pub"
 	[ -f "${BAN_PUB}" ] || {
 		echo "ERROR: ${BAN_PUB} is missing; it holds ban's host key public half." >&2
 		exit 1
@@ -213,12 +213,12 @@ fi
 wget -q -O "${FILES_DIR}/etc/dropbear/authorized_keys" "${PUBKEYS_URL}" || true
 [ -s "${FILES_DIR}/etc/dropbear/authorized_keys" ] ||
 	{ echo "ERROR: no SSH keys fetched from ${PUBKEYS_URL}" >&2; exit 1; }
-# Ed25519 only. The keys are fetched over the network at build time, and a key
-# of another type is a change to notice, not a variant to accommodate.
-bad=$(awk '!/^[[:space:]]*(#|$)/ && !/(^|[[:space:]])ssh-ed25519[[:space:]]/' \
+# RSA only. The keys are fetched over the network at build time, and a key of
+# another type is a change to notice, not a variant to accommodate.
+bad=$(awk '!/^[[:space:]]*(#|$)/ && !/(^|[[:space:]])ssh-rsa[[:space:]]/' \
 	"${FILES_DIR}/etc/dropbear/authorized_keys")
 [ -z "$bad" ] || {
-	echo "ERROR: ${PUBKEYS_URL} has a key that is not Ed25519:" >&2
+	echo "ERROR: ${PUBKEYS_URL} has a key that is not RSA:" >&2
 	echo "$bad" >&2
 	exit 1
 }
@@ -238,12 +238,12 @@ chmod 600 "${FILES_DIR}/etc/dropbear/authorized_keys"
 # hosts, where it logs in as the unprivileged ghost user. The pair lives in the
 # files tree (params/files/) and is split across the images: mon gets the
 # private half, ban authorizes the public half.
-GHOST_KEY="${SECRETS_DIR}/files/ghost/id_ed25519"
+GHOST_KEY="${SECRETS_DIR}/files/ghost/id_rsa"
 if [ -f "${GHOST_KEY}" ]; then
 	case "${DEVICE}" in
 	mon)
 		install -d -m 700 "${FILES_DIR}/root/.ssh"
-		install -m 600 "${GHOST_KEY}" "${FILES_DIR}/root/.ssh/id_ed25519"
+		install -m 600 "${GHOST_KEY}" "${FILES_DIR}/root/.ssh/id_rsa"
 		;;
 	ban)
 		[ -f "${GHOST_KEY}.pub" ] || {
