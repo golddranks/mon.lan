@@ -56,9 +56,12 @@ if [ "$1" = off ]; then
 	exit 0
 fi
 
-# wifi reload returns before hostapd has the BSS back.
+# wifi reload returns before hostapd has applied the new BSS: the control
+# socket already answers ping while WPS is still off, and wps_pbc then answers
+# FAIL. Wait for WPS in the running configuration instead.
 tries=0
-until hostapd_cli -i "$iface" ping >/dev/null 2>&1; do
+until hostapd_cli -i "$iface" get_config 2>/dev/null |
+	grep -q '^wps_state=configured$'; do
 	tries=$((tries + 1))
 	[ "$tries" -ge 20 ] && {
 		echo "jail-pairing: $iface did not come up" >&2
