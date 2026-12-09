@@ -66,6 +66,12 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   `/etc/dropbear`. Only `list keyfile` in `/etc/config/dropbear` binds the
   server to named keys. ECDSA is not compiled into this build, so its
   generation fails and the type simply never exists.
+- **That gap constrains the other side too.** `dbclient` comes from the same
+  build, so mon cannot verify a P-384 host key either. That is why the NixOS
+  hosts keep `rsa-sha2-*` in `HostKeyAlgorithms` and
+  `PubkeyAcceptedAlgorithms` while their own keys are P-384, and why the
+  routers log in with an RSA key of their own (`pubkeys/users/kon@routers`)
+  instead of the P-384 one the hosts use.
 - **A regenerated RSA host key is 2048 bits.** `dropbearkey -t rsa` defaults to
   2048 and the init above calls it with no `-s`, so the 4096-bit key exists only
   because the image bakes it; 4096 is also dropbear's ceiling. Ed25519 was
