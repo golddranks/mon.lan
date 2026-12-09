@@ -334,6 +334,11 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   but cannot compare array elements, so every query - the branch activity, the
   endoflife.date list, the lock's ref - was `tr`/`sed` over the raw text. It is
   one package, and the parses are now the queries they were meant to be.
+- **That `jq` has no regex support.** OpenWrt builds it without the oniguruma
+  library, so `capture`, `test` and `match` fail at run time while the same
+  expression works fine on a dev machine. The nixpkgs release list is matched
+  with `sed` for that reason; keep new parses to `jq`'s non-regex filters or
+  to `sed`/`awk`.
 - **`acme-common` decides renew-versus-issue by its store in `/etc/acme`, not by
   the certificate being served.** `sysupgrade -n` wipes both, so an image with a
   certificate but no store issues again on first boot; a day of flashing spent

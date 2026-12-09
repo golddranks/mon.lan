@@ -864,10 +864,9 @@ fetch nixpkgs_refs.json https://api.github.com/repos/NixOS/nixpkgs/git/matching-
 
 # The newest released cycle: a release cuts nixos-YY.MM in nixpkgs at once,
 # while endoflife.date lags behind it, so nixpkgs is the only source used here.
-nixos_newest=$(jq -r '[.[].ref
-	| capture("^refs/heads/nixos-(?<c>[0-9]+[.][0-9]+)$").c]
-	| max_by(split(".") | map(tonumber)) // empty' \
-	"$CACHE/nixpkgs_refs.json" 2>/dev/null)
+nixos_newest=$(sed -n 's|.*refs/heads/nixos-\([0-9][0-9]\.[0-9][0-9]\)".*|\1|p' \
+	"$CACHE/nixpkgs_refs.json" 2>/dev/null |
+	sort -t. -k1,1n -k2,2n | tail -n 1)
 
 # The lock moves when the updater runs, and a day-old copy of it would keep a
 # lock that has just been brought up to date looking stale for the rest of the
