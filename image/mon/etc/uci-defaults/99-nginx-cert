@@ -10,7 +10,7 @@ key=/etc/ssl/nginx/mon.drasa.eu.key
 [ -s "$crt" ] && [ -s "$key" ] && exit 0
 
 mkdir -p /etc/ssl/nginx
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
 	-keyout "$key" -out "$crt" -days 3650 \
 	-subj '/CN=mon.drasa.eu' -addext 'subjectAltName=DNS:mon.drasa.eu'
 chmod 600 "$key"

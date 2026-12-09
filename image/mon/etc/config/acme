@@ -26,6 +26,7 @@ config cert 'mon_drasa'
 	option enabled 1
 	option staging 0
 	list domains 'mon.drasa.eu'
+	option key_type 'ec384'
 	option validation_method 'dns'
 	option dns 'dns_gandi_livedns'
 	list credentials 'GANDI_LIVEDNS_TOKEN="@GANDI_API_KEY@"'
@@ -34,6 +35,7 @@ config cert 'ban_drasa'
 	option enabled 1
 	option staging 0
 	list domains 'ban.drasa.eu'
+	option key_type 'ec384'
 	option validation_method 'dns'
 	option dns 'dns_gandi_livedns'
 	list credentials 'GANDI_LIVEDNS_TOKEN="@GANDI_API_KEY@"'

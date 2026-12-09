@@ -49,7 +49,7 @@ OUT_DIR="${SCRIPT_DIR}/.work/${DEVICE}"
 VARS="${REPO_DIR}/params/vars.sed"
 
 # SSH authorized_keys live in a separate repo; fetch them at build time.
-PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/main/authorized_keys_strict"
+PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/dd165a804bbdfb4c000155c85192b499dfa47b63/authorized_keys_strict"
 PUBKEYS_SHA256="7b6481e78f38ac3471619266c09ca94c6ed7cfd946bfa53972260175dc4c3223"
 
 # --- build dependencies ----------------------------------------------------

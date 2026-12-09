@@ -65,7 +65,7 @@ for n in $stale; do
 	# Returns 0 when issued, 2 when the cached certificate is still valid and
 	# was left alone. Both mean the home holds a usable certificate afterwards.
 	set +e
-	acme.sh --home "$ACME_HOME" --server letsencrypt --keylength ec-256 \
+	acme.sh --home "$ACME_HOME" --server letsencrypt --keylength ec-384 \
 		-d "$n" --dns dns_gandi_livedns --issue
 	rc=$?
 	set -e
