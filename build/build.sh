@@ -49,7 +49,9 @@ OUT_DIR="${SCRIPT_DIR}/.work/${DEVICE}"
 VARS="${REPO_DIR}/params/vars.sed"
 
 # SSH authorized_keys live in a separate repo; fetch them at build time.
-PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/dd165a804bbdfb4c000155c85192b499dfa47b63/authorized_keys_strict"
+# The routers take RSA only (dropbear has no ECDSA), so they get a key of
+# their own; users/kon@kage is reserved for the P-384 key the hosts accept.
+PUBKEYS_URL="https://raw.githubusercontent.com/golddranks/pubkeys/b33f1e15e71f2cedb073e1d2bfe36fd07bac152c/users/kon@routers"
 PUBKEYS_SHA256="7b6481e78f38ac3471619266c09ca94c6ed7cfd946bfa53972260175dc4c3223"
 
 # --- build dependencies ----------------------------------------------------
@@ -213,8 +215,10 @@ fi
 wget -q -O "${FILES_DIR}/etc/dropbear/authorized_keys" "${PUBKEYS_URL}" || true
 [ -s "${FILES_DIR}/etc/dropbear/authorized_keys" ] ||
 	{ echo "ERROR: no SSH keys fetched from ${PUBKEYS_URL}" >&2; exit 1; }
-# RSA only. The keys are fetched over the network at build time, and a key of
-# another type is a change to notice, not a variant to accommodate.
+# RSA only: dropbear in OpenWrt 25.12 is built without ECDSA, so the P-384
+# key the hosts use cannot authenticate here. The keys are fetched over the
+# network at build time, and a key of another type is a change to notice, not
+# a variant to accommodate.
 bad=$(awk '!/^[[:space:]]*(#|$)/ && !/(^|[[:space:]])ssh-rsa[[:space:]]/' \
 	"${FILES_DIR}/etc/dropbear/authorized_keys")
 [ -z "$bad" ] || {
