@@ -842,6 +842,9 @@ fi
 group versions
 
 UPSTREAM_MAX_AGE=86400
+# A release that is still supported but ends inside this window is reported as
+# failing: the point is to move before support ends, not after.
+EOL_LEAD_DAYS=28
 
 # fetch <name> <url> refreshes $CACHE/<name> when it is missing or a day old.
 fetch() {
@@ -857,10 +860,14 @@ fetch() {
 
 fetch openwrt_versions.json https://downloads.openwrt.org/.versions.json
 fetch nixos_eol.json https://endoflife.date/api/nixos.json
+fetch nixpkgs_refs.json https://api.github.com/repos/NixOS/nixpkgs/git/matching-refs/heads/nixos-
 
-# The newest cycle upstream supports. It names the branch below when the lock
-# does not name one.
-nixos_newest=$(jq -r '.[0].cycle // empty' "$CACHE/nixos_eol.json" 2>/dev/null)
+# The newest released cycle: a release cuts nixos-YY.MM in nixpkgs at once,
+# while endoflife.date lags behind it, so nixpkgs is the only source used here.
+nixos_newest=$(jq -r '[.[].ref
+	| capture("^refs/heads/nixos-(?<c>[0-9]+[.][0-9]+)$").c]
+	| max_by(split(".") | map(tonumber)) // empty' \
+	"$CACHE/nixpkgs_refs.json" 2>/dev/null)
 
 # The lock moves when the updater runs, and a day-old copy of it would keep a
 # lock that has just been brought up to date looking stale for the rest of the
@@ -1127,6 +1134,7 @@ elif [ -z "$nixos_newest" ]; then
 	skip "nixos release" "no upstream release list"
 else
 	dead=
+	ending=
 	behind=
 	newest_eol=
 	today_s=$(date +%s)
@@ -1138,6 +1146,9 @@ else
 		eol_s=$(TZ=UTC date -d "$eol" +%s 2>/dev/null)
 		if [ -n "$eol_s" ] && [ "$eol_s" -lt "$today_s" ]; then
 			dead="$dead $host($cycle)"
+		elif [ -n "$eol_s" ] &&
+			[ "$((eol_s - today_s))" -le "$((EOL_LEAD_DAYS * 86400))" ]; then
+			ending="$ending $host($cycle ends in $(((eol_s - today_s) / 86400))d)"
 		fi
 		if [ "$cycle" = "$nixos_newest" ]; then
 			newest_eol=$eol
@@ -1147,10 +1158,13 @@ else
 	done
 	if [ -n "$dead" ]; then
 		fail "nixos release" "past end of life:$dead"
+	elif [ -n "$ending" ]; then
+		fail "nixos release" "ending within $EOL_LEAD_DAYS days:$ending"
 	elif [ -n "$behind" ]; then
 		info "nixos release" "$nixos_newest is out;$behind still run an older release"
 	else
-		pass "nixos release" "$nixos_newest is supported (eol $newest_eol)"
+		pass "nixos release" \
+			"$nixos_newest is supported${newest_eol:+ (eol $newest_eol)}"
 	fi
 fi
 
