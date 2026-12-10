@@ -18,10 +18,12 @@ suffix="$1"
 # better than a private one, and the next run picks up the delegation.
 ula=$(uci -q get network.globals.ula_prefix | sed 's|::/[0-9]*$||')
 [ -n "$ula" ] || exit 1
+# jq here is built without Oniguruma, so `sub` and friends do not exist; the
+# trailing colons are trimmed in sed instead.
 stem=$(ubus call network.interface.lan status 2>/dev/null |
 	jq -r --arg ula "$ula" '
 		[.["ipv6-prefix-assignment"][]? | .address | select(startswith($ula) | not)]
-		| first // "" | sub(":*$"; "")' 2>/dev/null)
+		| first // ""' 2>/dev/null | sed 's/:*$//')
 [ -n "$stem" ] || exit 1
 
 printf '%s::%s\n' "$stem" "$suffix"
