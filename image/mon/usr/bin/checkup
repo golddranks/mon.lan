@@ -319,6 +319,31 @@ done
 peers=$(ubus -t 5 call usteer remote_hosts 2>/dev/null | grep -c '"id":')
 info "usteer peers" "${peers:-0} peer(s)"
 
+# --- jail -------------------------------------------------------------------
+group jail
+# The jail is one bridge with no static ports, so the AP's BSS is its only
+# member. A `wifi reload` that re-creates that BSS leaves netifd holding an
+# empty bridge, and an empty bridge counts as absent: the interface then
+# cannot claim its device and nothing brings it back before a boot. No
+# per-device check can see that, because the devices simply go quiet.
+jail_up=$(ifstatus jail | jsonfilter -e '@.up' 2>/dev/null)
+jail_code=$(ifstatus jail | jsonfilter -e '@.errors[0].code' 2>/dev/null)
+jail_present=$(ubus call network.device status '{"name":"br-jail"}' |
+	jsonfilter -e '@.present' 2>/dev/null)
+jail_members=$(ip link show master br-jail 2>/dev/null | grep -c master)
+
+if [ "$jail_up" = true ] && [ "$jail_present" = true ]; then
+	pass "jail interface" "br-jail present with $jail_members member(s), 10.10.1.1/24"
+else
+	fail "jail interface" "'jail' up=$jail_up, br-jail present=$jail_present${jail_code:+ ($jail_code)}"
+fi
+
+if ping -c 1 -W 2 10.10.1.1 >/dev/null 2>&1; then
+	pass "jail gateway" "10.10.1.1 answers"
+else
+	fail "jail gateway" "10.10.1.1 does not answer; jail clients have no gateway"
+fi
+
 # The jail's devices are only reachable through their DHCPv4 leases, and a lease
 # is the only evidence that a device still exists. dnsmasq stamps
 # expiry = request + leasetime on every request, so the silence a device has kept
@@ -346,6 +371,10 @@ else
 	for section in $(uci -q show dhcp |
 		sed -n 's/^dhcp\.\(@host\[[0-9]*\]\)\.mac=.*/\1/p'); do
 		name=$(uci -q get "dhcp.$section.name")
+		if [ "$jail_up" != true ]; then
+			skip "jail $name" "the jail is not serving; silence says nothing about the device"
+			continue
+		fi
 		mac=$(uci -q get "dhcp.$section.mac" | tr 'A-F' 'a-f')
 		exp=$(awk -v mac="$mac" -v now="$lease_now" '
 			tolower($2) == mac && $1 + 0 > now { print $1; exit }' /tmp/dhcp.leases 2>/dev/null)
@@ -636,6 +665,16 @@ if [ -n "$ddns_domain" ]; then
 	fi
 fi
 info "ddns resolver" "$ddns_resolver${ddns_ns:+ ($ddns_ns, authoritative)}"
+
+# ddns-scripts retries a failed IP detection every 60 seconds and gives up
+# never, so a dead updater leaves the zone looking untouched: the record it
+# last published keeps answering while the address behind it has moved.
+retries=$(logread | sed -n 's/.*ddns-scripts\[[0-9]*\]: \(.*\): Retrying IP detection.*/\1/p' | sort -u | tr '\n' ' ')
+if [ -n "$retries" ]; then
+	fail "ddns retries" "$retries retried IP detection; the updater cannot publish"
+else
+	pass "ddns retries" "no IP detection retries since boot"
+fi
 
 # The zone is what a stranger follows, so follow it the way one would: fetch
 # each published web name from hato over IPv4 and require an answer under a
