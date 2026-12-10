@@ -567,7 +567,7 @@ fi
 # because a request that arrives during warm-up can sit for tens of seconds
 # before it is answered.
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -k \
-	--resolve "$LLM_NAME:443:$BEAD_ULA" "https://$LLM_NAME/" 2>/dev/null)
+	--resolve "$LLM_NAME:443:$BEAD_ULA" "https://$LLM_NAME/health" 2>/dev/null)
 case "$code" in
 200) pass "bead http" "$LLM_NAME via [$BEAD_ULA]" ;;
 000 | '') fail "bead http" "no answer from $LLM_NAME" ;;
