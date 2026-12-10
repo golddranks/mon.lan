@@ -1,9 +1,8 @@
 #!/bin/sh
 # jail-pairing on|off - open the jail for a device that pairs by WPS button.
 #
-# `on` drops client isolation,
-# enables WPS and arms a two-minute push-button window (push-button only,
-# so no PIN to guess); `off` puts both back.
+# `on` drops client isolation, enables WPS and arms a two-minute push-button
+# window (push-button only, so no PIN to guess); `off` puts both back.
 #
 # The IoT air conditioner in SkeletorJail needed exactly this functionality,
 # and nothing else uses either.
@@ -13,47 +12,43 @@
 #
 # Isolation disabled and WPS enabled isn't ideal for security,
 # so cron runs `off` at 04:35.
+#
+# The settings are written to uci but never committed: `wifi reload` reads the
+# pending values, and the revert drops them again, so the file always says
+# closed, a reboot needs no cleanup, and only the running BSS is open.
 set -u
 
+iface=phy0-ap1
+
 case "${1:-}" in
-on)
-	isolate=0
-	wps=1
-	;;
-off)
-	isolate=1
-	wps=0
-	;;
+on) ;;
+off) ;;
 *)
 	echo "usage: jail-pairing on|off" >&2
 	exit 2
 	;;
 esac
 
-iface=phy0-ap1
-
-if [ "$1" = off ]; then
+close() {
 	hostapd_cli -i "$iface" wps_cancel >/dev/null 2>&1
-fi
-
-uci set wireless.jail_radio0.isolate="$isolate" || exit 1
-uci set wireless.jail_radio0.wps_pushbutton="$wps" || exit 1
-
-# An unchanged value leaves nothing pending, so there is nothing to reload.
-# `wifi reload` affects only the WiFi endpoints whose settings actually changed,
-# so the main SSID, Skeletor, is unaffected.
-changed=
-if [ -n "$(uci changes wireless)" ]; then
-	uci commit wireless || exit 1
-	# uci commit can rewrite the file; the SAE/PSK material stays root-only.
-	chmod 600 /etc/config/wireless
-	wifi reload || exit 1
-	changed=1
-fi
+	state=$(hostapd_cli -i "$iface" get_config 2>/dev/null |
+		sed -n 's/^wps_state=//p')
+	[ "$state" = disabled ] && return 0
+	wifi reload || return 1
+	echo "jail closed"
+}
 
 if [ "$1" = off ]; then
-	[ -n "$changed" ] && echo "jail closed: isolate=$isolate wps=$wps"
-	exit 0
+	close
+	exit $?
+fi
+
+uci set wireless.jail_radio0.isolate=0 || exit 1
+uci set wireless.jail_radio0.wps_pushbutton=1 || exit 1
+
+if ! wifi reload; then
+	uci revert wireless
+	exit 1
 fi
 
 # wifi reload returns before hostapd has applied the new BSS: the control
@@ -65,14 +60,24 @@ until hostapd_cli -i "$iface" get_config 2>/dev/null |
 	tries=$((tries + 1))
 	[ "$tries" -ge 20 ] && {
 		echo "jail-pairing: $iface did not come up" >&2
+		uci revert wireless
+		wifi reload
 		exit 1
 	}
 	sleep 1
 done
 
-out=$(hostapd_cli -i "$iface" wps_pbc 2>&1)
-[ "$out" = OK ] || { echo "jail-pairing: $iface refused PBC: $out" >&2; exit 1; }
+# The running BSS keeps the open settings from here on; nothing else writes
+# /etc/config/wireless, so the revert has only these two values to drop.
+uci revert wireless
 
-echo "isolate=$isolate wps=$wps, push-button window armed for two minutes"
+out=$(hostapd_cli -i "$iface" wps_pbc 2>&1)
+[ "$out" = OK ] || {
+	echo "jail-pairing: $iface refused PBC: $out" >&2
+	close
+	exit 1
+}
+
+echo "push-button window armed for two minutes"
 echo "press the device's WPS button, then run 'jail-pairing off'."
 hostapd_cli -i "$iface" wps_get_status

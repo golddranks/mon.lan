@@ -49,6 +49,11 @@ config interface 'lan'
 config device
 	option name 'br-jail'
 	option type 'bridge'
+	# No ports: only the jail SSID joins it. A `wifi reload` takes that
+	# interface away, and a member-less bridge then counts as absent, so the
+	# jail interface cannot claim it again until a boot. `bridge_empty` keeps
+	# the bridge present and up while it has no members.
+	option bridge_empty '1'
 
 # IPv4-only by design: the jail exists for devices that cannot use this LAN's
 # addressing, so it gets an address and NAT and nothing else. No ports - only
