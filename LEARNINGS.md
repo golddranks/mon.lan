@@ -135,6 +135,12 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   same line), and Gandi's authoritative NSes disagree for minutes after a change,
   so a check that picks one NS at random alternates PASS/FAIL.
 - **The cycle is 600 s.** A prefix change is invisible to DNS until then.
+- **A record that is right is not evidence that anything maintains it.** The
+  `_aaaa` updaters had been failing since 2026-11-17 (the `jq` in
+  `lan_suffix.sh` used `sub`) and every published value stayed correct until the
+  ISP re-delegated, because the prefix had not moved. It surfaced three weeks
+  later as five `checkup` FAILs and no external access. ddns-scripts retries
+  every 60 s and gives up never, so the only other symptom was a warn line.
 
 ## Names and resolution
 
@@ -220,6 +226,15 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   either: its network test wants a DHCPv4 lease, and without one it throws the
   autoconf away and DISCOVERs again every 30 s. The jail exists for that class of
   device.
+- **A bridge whose last member leaves becomes absent.** `br-jail` has no static
+  ports, so a `wifi reload` that re-creates the jail BSS takes its only member
+  away; netifd then marks the device not present and the interface cannot claim
+  it, so the jail has no address until something puts a member back. Two
+  orderings were seen on the same box: one logged the line 'Interface jail is
+  now down' and stayed dead, the other only 'has link connectivity loss' and
+  healed. What decides between them is not understood. The bridge_empty option
+  keeps an empty bridge present and up, which removes the dependence instead of
+  winning the ordering.
 
 ## Builds
 
@@ -338,7 +353,9 @@ reload` on `interface.*`; `dropbear_instance()` returns 1 while
   library, so `capture`, `test` and `match` fail at run time while the same
   expression works fine on a dev machine. The nixpkgs release list is matched
   with `sed` for that reason; keep new parses to `jq`'s non-regex filters or
-  to `sed`/`awk`.
+  to `sed`/`awk`. `lan_suffix.sh` kept a `sub()` and lost three weeks of DDNS
+  updates; grep the overlay for `sub(`, `gsub(`, `test(`, `match(`,
+  `capture(` and `splits(` before trusting a new `jq` program.
 - **`acme-common` decides renew-versus-issue by its store in `/etc/acme`, not by
   the certificate being served.** `sysupgrade -n` wipes both, so an image with a
   certificate but no store issues again on first boot; a day of flashing spent
